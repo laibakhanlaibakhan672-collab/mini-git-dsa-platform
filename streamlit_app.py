@@ -13,11 +13,16 @@ Key Improvements in this Build:
 ====================================================================================================
 """
 
+import os
+import json
+import html
 import time
 import hashlib
 import difflib
 from typing import Dict, List, Optional, Tuple, Any
 import streamlit as st
+
+HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "git_vcs_history.json")
 
 # ==================================================================================================
 # 1. CORE DATA STRUCTURES: LINKED LIST, HASH MAP, STACK
@@ -93,11 +98,11 @@ class RefTable:
 
 
 class StashItem:
-    def __init__(self, message: str, content: str, branch: str):
+    def __init__(self, message: str, content: str, branch: str, timestamp: Optional[str] = None):
         self.message = message
         self.content = content
         self.branch = branch
-        self.timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        self.timestamp = timestamp if timestamp else time.strftime("%Y-%m-%d %H:%M:%S")
 
 
 class StashStack:
@@ -119,8 +124,20 @@ class StashStack:
 
 
 # ==================================================================================================
-# UNIFIED ENGINE
+# UNIFIED ENGINE (WITH PERSISTENT JSON HISTORY STORAGE)
 # ==================================================================================================
+
+DEFAULT_WORKING_CONTENT = (
+    "# Python Project Workspace\n"
+    "def calculate_total(prices):\n"
+    "    \"\"\"Calculates order sum with tax.\"\"\"\n"
+    "    subtotal = sum(prices)\n"
+    "    tax = subtotal * 0.05\n"
+    "    return subtotal + tax\n\n"
+    "items = [15.00, 25.50, 40.00]\n"
+    "print('Total with tax:', calculate_total(items))\n"
+)
+
 
 class GitEngine:
     def __init__(self):
@@ -129,19 +146,123 @@ class GitEngine:
         self.head_node: Optional[CommitNode] = None
         self.commit_history_list: List[CommitNode] = []
         self.stash = StashStack()
-
-        self.working_content: str = (
-            "# Python Project Workspace\n"
-            "def calculate_total(prices):\n"
-            "    \"\"\"Calculates order sum with tax.\"\"\"\n"
-            "    subtotal = sum(prices)\n"
-            "    tax = subtotal * 0.05\n"
-            "    return subtotal + tax\n\n"
-            "items = [15.00, 25.50, 40.00]\n"
-            "print('Total with tax:', calculate_total(items))\n"
-        )
+        self.working_content: str = DEFAULT_WORKING_CONTENT
         self.dsa_logs: List[Dict[str, Any]] = []
-        self.commit(message="Initial commit with project setup", author="System")
+        self.action_history: List[Dict[str, str]] = []
+
+        if not self.load_state():
+            self.commit(message="Initial commit with project setup", author="System")
+
+    def _record_history(self, action_type: str, target: str, details: str) -> None:
+        self.action_history.insert(0, {
+            "Timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "Action Type": action_type,
+            "Query / Target": target,
+            "Branch": self.refs.current_branch,
+            "Details": details
+        })
+        if len(self.action_history) > 100:
+            self.action_history.pop()
+        self.save_state()
+
+    def save_state(self) -> None:
+        """Persist repository state, commits, and search/action history to disk."""
+        try:
+            commits_data = []
+            for c in reversed(self.commit_history_list):
+                commits_data.append({
+                    "commit_id": c.commit_id,
+                    "message": c.message,
+                    "content": c.content,
+                    "author": c.author,
+                    "parent_id": c.parent.commit_id if c.parent else None,
+                    "branch": c.branch,
+                    "time_val": c.time_val,
+                })
+            stash_data = [
+                {
+                    "message": item.message,
+                    "content": item.content,
+                    "branch": item.branch,
+                    "timestamp": item.timestamp,
+                }
+                for item in self.stash._items
+            ]
+            payload = {
+                "commits": commits_data,
+                "branches": self.refs.branches,
+                "current_branch": self.refs.current_branch,
+                "head_commit_id": self.refs.head_commit_id,
+                "working_content": self.working_content,
+                "stash": stash_data,
+                "dsa_logs": self.dsa_logs,
+                "action_history": self.action_history,
+            }
+            with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+        except Exception:
+            pass
+
+    def load_state(self) -> bool:
+        """Restore saved commits, branches, stashes, and history when reopening the app."""
+        if not os.path.exists(HISTORY_FILE):
+            return False
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                payload = json.load(f)
+            commits_data = payload.get("commits", [])
+            if not commits_data:
+                return False
+
+            self.object_store = ObjectStore()
+            self.commit_history_list = []
+            node_map: Dict[str, CommitNode] = {}
+
+            for c_data in commits_data:
+                parent_node = node_map.get(c_data.get("parent_id"))
+                node = CommitNode(
+                    commit_id=c_data["commit_id"],
+                    message=c_data["message"],
+                    content=c_data["content"],
+                    author=c_data.get("author", "Developer"),
+                    parent=parent_node,
+                    branch=c_data.get("branch", "main"),
+                    timestamp=c_data.get("time_val"),
+                )
+                node_map[node.commit_id] = node
+                self.object_store.put(node.commit_id, node)
+                self.commit_history_list.insert(0, node)
+
+            self.refs = RefTable(default_branch=payload.get("current_branch", "main"))
+            self.refs.branches = payload.get("branches", {})
+            self.refs.current_branch = payload.get("current_branch", "main")
+            self.refs.head_commit_id = payload.get("head_commit_id")
+            self.head_node = node_map.get(self.refs.head_commit_id)
+            self.working_content = payload.get("working_content", DEFAULT_WORKING_CONTENT)
+
+            self.stash = StashStack()
+            for s_data in payload.get("stash", []):
+                self.stash.push(StashItem(
+                    message=s_data["message"],
+                    content=s_data["content"],
+                    branch=s_data.get("branch", "main"),
+                    timestamp=s_data.get("timestamp"),
+                ))
+
+            self.dsa_logs = payload.get("dsa_logs", [])
+            self.action_history = payload.get("action_history", [])
+            return True
+        except Exception:
+            return False
+
+    def reset_state(self) -> None:
+        """Clear saved history file and reinitialize clean repository."""
+        try:
+            if os.path.exists(HISTORY_FILE):
+                os.remove(HISTORY_FILE)
+        except Exception:
+            pass
+        self.__init__()
 
     def _log_dsa(self, ds_type: str, op: str, comp: str, detail: str) -> None:
         self.dsa_logs.insert(0, {
@@ -180,6 +301,7 @@ class GitEngine:
         self.refs.head_commit_id = commit_id
         self._log_dsa("Hash Map", "Object Store Put", "O(1)", f"Stored commit [{commit_id}] in key-value store.")
 
+        self._record_history("Commit", f"[{commit_id}]", f"Committed '{message}' by {author}")
         return commit_node
 
     def create_branch(self, branch_name: str) -> Tuple[bool, str]:
@@ -188,6 +310,7 @@ class GitEngine:
             return False, "Invalid branch name or branch already exists."
         self.refs.set_branch(name, self.refs.head_commit_id)
         self._log_dsa("Hash Map", "Branch Key Insert", "O(1)", f"Branch '{name}' created.")
+        self._record_history("Branch Created", name, f"Pointed to [{self.refs.head_commit_id}]")
         return True, f"Branch '{name}' created."
 
     def switch_branch(self, branch_name: str) -> Tuple[bool, str]:
@@ -201,6 +324,7 @@ class GitEngine:
         self.refs.current_branch = branch_name
         self.refs.head_commit_id = target_id
         self._log_dsa("Hash Map", "Branch Switch", "O(1)", f"Switched to '{branch_name}'.")
+        self._record_history("Branch Switch", branch_name, f"HEAD moved to [{target_id}]")
         return True, f"Switched to '{branch_name}'."
 
     def checkout_commit(self, commit_id: str) -> Tuple[bool, str]:
@@ -211,6 +335,7 @@ class GitEngine:
         self.head_node = commit
         self.refs.head_commit_id = commit_id
         self._log_dsa("Hash Map", "Direct Checkout", "O(1)", f"Checked out [{commit_id}].")
+        self._record_history("Checkout", f"[{commit_id}]", f"Restored snapshot '{commit.message}'")
         return True, f"Checked out [{commit_id}]."
 
     def stash_push(self, msg: str = "") -> Tuple[bool, str]:
@@ -219,6 +344,7 @@ class GitEngine:
         if self.head_node:
             self.working_content = self.head_node.content
         self._log_dsa("Stack (LIFO)", "stash push", "O(1)", f"Pushed to stack. Depth: {self.stash.size()}.")
+        self._record_history("Stash Push", text, f"Saved to LIFO stack (Depth: {self.stash.size()})")
         return True, "Saved to Stash Stack."
 
     def stash_pop(self) -> Tuple[bool, str]:
@@ -227,7 +353,13 @@ class GitEngine:
             return False, "Stash stack is empty."
         self.working_content = item.content
         self._log_dsa("Stack (LIFO)", "stash pop", "O(1)", f"Restored state '{item.message}'.")
+        self._record_history("Stash Pop", item.message, "Restored top item from LIFO stack")
         return True, f"Restored stash: '{item.message}'."
+
+    def record_search(self, query: str, match_count: int) -> None:
+        q = query.strip()
+        if q:
+            self._record_history("Search", f'"{q}"', f"Found {match_count} matching commit(s)")
 
 
 # ==================================================================================================
@@ -546,6 +678,92 @@ st.markdown("""
     .diff-rem { background: #fee2e2; color: #991b1b; padding: 1px 4px; }
     .diff-ctx { color: #4b5563; padding: 1px 4px; }
 
+    /* Visual Linked List Node-and-Pointer Chain */
+    .ll-chain-wrapper {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding: 14px;
+        background-color: #fafafa;
+        border: 1.5px solid #000000;
+        border-radius: 6px;
+        margin-top: 6px;
+        margin-bottom: 14px;
+    }
+    .ll-node-card {
+        background-color: #ffffff;
+        border: 1.5px solid #000000;
+        border-radius: 5px;
+        min-width: 195px;
+        max-width: 235px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.06);
+        overflow: hidden;
+    }
+    .ll-node-card.is-head {
+        border: 2.5px solid #000000;
+        box-shadow: 0 3px 8px rgba(0,0,0,0.14);
+    }
+    .ll-node-top {
+        background-color: #f3f4f6;
+        border-bottom: 1.5px solid #000000;
+        padding: 5px 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #000000;
+    }
+    .ll-node-card.is-head .ll-node-top {
+        background-color: #000000;
+        color: #ffffff !important;
+    }
+    .ll-node-card.is-head .ll-node-top span {
+        color: #ffffff !important;
+    }
+    .ll-node-body {
+        padding: 8px 10px;
+        font-size: 13.5px;
+        color: #111827;
+    }
+    .ll-node-msg {
+        font-weight: 700;
+        color: #000000;
+        margin-bottom: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .ll-node-meta {
+        font-size: 11.5px;
+        color: #4b5563;
+    }
+    .ll-node-ptr {
+        background-color: #f9fafb;
+        border-top: 1px dashed #9ca3af;
+        padding: 4px 10px;
+        font-family: monospace;
+        font-size: 11.5px;
+        color: #374151;
+    }
+    .ll-arrow {
+        font-size: 20px;
+        font-weight: 800;
+        color: #000000;
+        padding: 0 2px;
+    }
+    .ll-null-box {
+        background-color: #ffffff;
+        border: 1.5px dashed #000000;
+        border-radius: 4px;
+        padding: 8px 12px;
+        font-family: monospace;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #4b5563;
+    }
+
     /* Inputs */
     textarea, input {
         border: 1.5px solid #000000 !important;
@@ -574,8 +792,8 @@ def render_html_table(headers: List[str], rows: List[List[Any]]) -> str:
     """
     return table_content
 
-# Safe Session State Initialization (Crash-proof)
-if "engine" not in st.session_state or not hasattr(st.session_state.engine, "commit_history_list"):
+# Safe Session State Initialization (Crash-proof & Persistent)
+if "engine" not in st.session_state or not hasattr(st.session_state.engine, "action_history"):
     st.session_state.engine = GitEngine()
 
 engine: GitEngine = st.session_state.engine
@@ -583,6 +801,8 @@ engine: GitEngine = st.session_state.engine
 # Ensure editor content state exists and stays in sync
 if "editor_text" not in st.session_state:
     st.session_state.editor_text = engine.working_content
+if "history_search_query" not in st.session_state:
+    st.session_state.history_search_query = ""
 
 # ==================================================================================================
 # SIDEBAR (EXECUTIVE BLACK & WHITE NAVIGATION)
@@ -646,6 +866,13 @@ with st.sidebar:
 
     st.markdown("---")
     st.caption(f"**HEAD Pointer:** `[{engine.refs.head_commit_id}]`")
+    st.caption(f"**Saved History Entries:** `{len(engine.action_history)}`")
+    if st.button("Reset Saved History", use_container_width=True):
+        engine.reset_state()
+        st.session_state.editor_text = engine.working_content
+        st.session_state.history_search_query = ""
+        st.success("Repository & history reset.")
+        st.rerun()
 
 
 # ==================================================================================================
@@ -795,34 +1022,98 @@ if main_view == "Workspace (4 Data Structures)":
     st.markdown("### ■ Data Structure Registry Tables")
     st.caption("Complete repository state inspection. Each table is rendered sequentially for optimal readability.")
 
-    # TABLE 1: LINKED LIST
-    st.markdown("#### 1. Singly Linked List — Commit Ancestry Chain")
+    # TABLE 1: LINKED LIST (REDESIGNED VISUAL NODE-AND-POINTER CHAIN + HISTORY TABLE)
+    st.markdown("#### 1. Singly Linked List — Commit History & Pointer Chain")
+    st.caption("Each commit is a Linked List Node holding snapshot metadata and a backward pointer to its parent commit.")
+
+    # Search & Filter Commits (Automatically saved to Persistent History)
+    col_s_in, col_s_btn, col_s_clr = st.columns([2.4, 0.9, 0.7])
+    with col_s_in:
+        search_input = st.text_input(
+            "Search Commit / History:",
+            value=st.session_state.history_search_query,
+            placeholder="Search commits by message, hash, branch, or author...",
+            label_visibility="collapsed"
+        )
+    with col_s_btn:
+        if st.button("Search & Save", use_container_width=True):
+            st.session_state.history_search_query = search_input.strip()
+            q_lower = st.session_state.history_search_query.lower()
+            matched_cnt = sum(
+                1 for c in engine.commit_history_list
+                if not q_lower
+                or q_lower in getattr(c, "commit_id", "").lower()
+                or q_lower in getattr(c, "message", "").lower()
+                or q_lower in getattr(c, "branch", "").lower()
+                or q_lower in getattr(c, "author", "").lower()
+            )
+            engine.record_search(st.session_state.history_search_query, matched_cnt)
+            st.rerun()
+    with col_s_clr:
+        if st.button("Clear", use_container_width=True):
+            st.session_state.history_search_query = ""
+            st.rerun()
+
+    active_q = st.session_state.history_search_query.strip().lower()
     total_c = len(engine.commit_history_list)
-    chain_elements = []
+    filtered_commits = []
     for idx, c in enumerate(engine.commit_history_list):
         c_num = total_c - idx
         cid = getattr(c, "commit_id", "")
         c_msg_str = getattr(c, "message", "")
-        is_head = cid == engine.refs.head_commit_id
-        head_tag = " (HEAD)" if is_head else ""
-        chain_elements.append(f"**Commit #{c_num}** `[{cid}]`: *\"{c_msg_str}\"*{head_tag}")
+        c_branch = getattr(c, "branch", "main")
+        c_author = getattr(c, "author", "Developer")
+        if not active_q or any(active_q in str(f).lower() for f in [cid, c_msg_str, c_branch, c_author, f"commit #{c_num}"]):
+            filtered_commits.append((c_num, c))
 
-    st.markdown("<div style='padding:8px 12px; background:#fafafa; border:1px solid #e5e7eb; border-radius:4px; margin-bottom:10px;'>" + " ➔ ".join(chain_elements) + " ➔ <span style='color:#6b7280; font-style:italic;'>None (Root)</span></div>", unsafe_allow_html=True)
+    if active_q:
+        st.caption(f"Showing **{len(filtered_commits)}** of **{total_c}** commit(s) matching `\"{st.session_state.history_search_query}\"` (Search saved to History Table below).")
+
+    # Redesigned Visual Linked List Node-and-Pointer Diagram
+    if not filtered_commits:
+        st.info("No commits match your search query.")
+    else:
+        node_cards_html = []
+        for c_num, c in filtered_commits:
+            cid = html.escape(getattr(c, "commit_id", ""))
+            c_msg_str = html.escape(getattr(c, "message", ""))
+            c_branch = html.escape(getattr(c, "branch", "main"))
+            c_author = html.escape(getattr(c, "author", "Developer"))
+            c_time = html.escape(getattr(c, "timestamp_str", ""))
+            is_head = getattr(c, "commit_id", "") == engine.refs.head_commit_id
+            pid = f"[{html.escape(c.parent.commit_id)}]" if getattr(c, "parent", None) else "NULL (Root)"
+            head_cls = " is-head" if is_head else ""
+            head_badge = "<span>HEAD ●</span>" if is_head else f"<span>Node #{c_num}</span>"
+
+            card_html = (
+                f"<div class='ll-node-card{head_cls}'>"
+                f"<div class='ll-node-top'>{head_badge}<span>[{cid}]</span></div>"
+                f"<div class='ll-node-body'>"
+                f"<div class='ll-node-msg' title='{c_msg_str}'>{c_msg_str}</div>"
+                f"<div class='ll-node-meta'>{c_branch} • {c_author}</div>"
+                f"<div class='ll-node-meta'>{c_time}</div>"
+                f"</div>"
+                f"<div class='ll-node-ptr'>parent ➔ {pid}</div>"
+                f"</div>"
+            )
+            node_cards_html.append(card_html)
+
+        chain_html = "<div class='ll-arrow'>➔</div>".join(node_cards_html) + "<div class='ll-arrow'>➔</div><div class='ll-null-box'>NULL</div>"
+        st.markdown(f"<div class='ll-chain-wrapper'>{chain_html}</div>", unsafe_allow_html=True)
 
     ll_headers = ["Version", "Commit Hash", "Commit Message", "Branch", "Author", "Parent Pointer (Linked List)", "Timestamp"]
     ll_rows = []
-    for idx, c in enumerate(engine.commit_history_list):
-        c_num = total_c - idx
-        cid = getattr(c, "commit_id", "")
-        pid = f"[{c.parent.commit_id}]" if getattr(c, "parent", None) else "None (Root)"
+    for c_num, c in filtered_commits:
+        cid = html.escape(getattr(c, "commit_id", ""))
+        pid = f"[{html.escape(c.parent.commit_id)}]" if getattr(c, "parent", None) else "None (Root)"
         ll_rows.append([
             f"Commit #{c_num}",
             f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; font-weight:700;'>[{cid}]</code>",
-            getattr(c, "message", ""),
-            f"<span class='branch-pill'>{getattr(c, 'branch', 'main')}</span>",
-            getattr(c, "author", "Developer"),
+            html.escape(getattr(c, "message", "")),
+            f"<span class='branch-pill'>{html.escape(getattr(c, 'branch', 'main'))}</span>",
+            html.escape(getattr(c, "author", "Developer")),
             f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; color:#4b5563;'>{pid}</code>",
-            getattr(c, "timestamp_str", "")
+            html.escape(getattr(c, "timestamp_str", ""))
         ])
 
     st.markdown(render_html_table(ll_headers, ll_rows), unsafe_allow_html=True)
@@ -835,9 +1126,9 @@ if main_view == "Workspace (4 Data Structures)":
     obj_rows = []
     for k, v in engine.object_store.all_entries().items():
         obj_rows.append([
-            f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; font-weight:700;'>{k}</code>",
+            f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(str(k))}</code>",
             "Commit Snapshot",
-            getattr(v, "message", str(v)),
+            html.escape(getattr(v, "message", str(v))),
             "<span class='complexity-pill'>O(1) Hash</span>"
         ])
     st.markdown(render_html_table(obj_headers, obj_rows), unsafe_allow_html=True)
@@ -852,12 +1143,33 @@ if main_view == "Workspace (4 Data Structures)":
         is_curr = (b == engine.refs.current_branch)
         status_badge = "<span class='status-pill-active'>● Active (HEAD)</span>" if is_curr else "<span class='status-pill-inactive'>Inactive</span>"
         ref_rows.append([
-            f"<strong>{b}</strong>",
-            f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; font-weight:700;'>[{cid}]</code>",
+            f"<strong>{html.escape(str(b))}</strong>",
+            f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; font-weight:700;'>[{html.escape(str(cid))}]</code>",
             status_badge,
             "<span class='complexity-pill'>O(1) Hash</span>"
         ])
     st.markdown(render_html_table(ref_headers, ref_rows), unsafe_allow_html=True)
+
+    # TABLE 4: PERSISTENT SEARCH & ACTIVITY HISTORY TABLE (SAVED ACROSS REOPENS)
+    st.markdown("#### 4. Persistent Search & Activity History Table")
+    st.caption("Every search, commit, branch switch, checkout, and stash action is automatically saved to disk (`git_vcs_history.json`) and remains intact whenever you reopen the project.")
+    
+    hist_headers = ["Timestamp", "Action Type", "Search Query / Target", "Branch", "Details"]
+    hist_rows = []
+    for h_entry in engine.action_history:
+        a_type = html.escape(h_entry.get("Action Type", ""))
+        badge_cls = "status-pill-active" if a_type in ("Search", "Commit") else "status-pill-inactive"
+        hist_rows.append([
+            html.escape(h_entry.get("Timestamp", "")),
+            f"<span class='{badge_cls}'>{a_type}</span>",
+            f"<code style='background:#f3f4f6; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(h_entry.get('Query / Target', ''))}</code>",
+            f"<span class='branch-pill'>{html.escape(h_entry.get('Branch', 'main'))}</span>",
+            html.escape(h_entry.get("Details", ""))
+        ])
+    if hist_rows:
+        st.markdown(render_html_table(hist_headers, hist_rows), unsafe_allow_html=True)
+    else:
+        st.caption("No history recorded yet.")
 
 
 # ==================================================================================================
