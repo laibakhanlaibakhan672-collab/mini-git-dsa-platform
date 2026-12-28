@@ -19,6 +19,7 @@ import html
 import time
 import hashlib
 import difflib
+from collections import deque
 from typing import Dict, List, Optional, Tuple, Any
 import streamlit as st
 
@@ -123,6 +124,32 @@ class StashStack:
         return list(reversed(self._items))
 
 
+class QueueItem:
+    def __init__(self, task_title: str, commit_id: str, branch: str, timestamp: Optional[str] = None):
+        self.task_title = task_title
+        self.commit_id = commit_id
+        self.branch = branch
+        self.timestamp = timestamp if timestamp else time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+class PushQueue:
+    """Explicit FIFO (First-In, First-Out) Queue for Git Push / Remote Sync Pipeline."""
+    def __init__(self):
+        self._items: deque[QueueItem] = deque()
+
+    def enqueue(self, item: QueueItem) -> None:
+        self._items.append(item)
+
+    def dequeue(self) -> Optional[QueueItem]:
+        return self._items.popleft() if self._items else None
+
+    def size(self) -> int:
+        return len(self._items)
+
+    def get_all(self) -> List[QueueItem]:
+        return list(self._items)
+
+
 # ==================================================================================================
 # UNIFIED ENGINE (WITH PERSISTENT JSON HISTORY STORAGE)
 # ==================================================================================================
@@ -146,6 +173,7 @@ class GitEngine:
         self.head_node: Optional[CommitNode] = None
         self.commit_history_list: List[CommitNode] = []
         self.stash = StashStack()
+        self.push_queue = PushQueue()
         self.working_content: str = DEFAULT_WORKING_CONTENT
         self.dsa_logs: List[Dict[str, Any]] = []
         self.action_history: List[Dict[str, str]] = []
@@ -188,6 +216,15 @@ class GitEngine:
                 }
                 for item in self.stash._items
             ]
+            queue_data = [
+                {
+                    "task_title": q_item.task_title,
+                    "commit_id": q_item.commit_id,
+                    "branch": q_item.branch,
+                    "timestamp": q_item.timestamp,
+                }
+                for q_item in self.push_queue.get_all()
+            ]
             payload = {
                 "commits": commits_data,
                 "branches": self.refs.branches,
@@ -195,6 +232,7 @@ class GitEngine:
                 "head_commit_id": self.refs.head_commit_id,
                 "working_content": self.working_content,
                 "stash": stash_data,
+                "push_queue": queue_data,
                 "dsa_logs": self.dsa_logs,
                 "action_history": self.action_history,
             }
@@ -249,6 +287,15 @@ class GitEngine:
                     timestamp=s_data.get("timestamp"),
                 ))
 
+            self.push_queue = PushQueue()
+            for q_data in payload.get("push_queue", []):
+                self.push_queue.enqueue(QueueItem(
+                    task_title=q_data["task_title"],
+                    commit_id=q_data.get("commit_id", "---"),
+                    branch=q_data.get("branch", "main"),
+                    timestamp=q_data.get("timestamp"),
+                ))
+
             self.dsa_logs = payload.get("dsa_logs", [])
             self.action_history = payload.get("action_history", [])
             return True
@@ -300,6 +347,9 @@ class GitEngine:
         self.refs.set_branch(self.refs.current_branch, commit_id)
         self.refs.head_commit_id = commit_id
         self._log_dsa("Hash Map", "Object Store Put", "O(1)", f"Stored commit [{commit_id}] in key-value store.")
+
+        self.push_queue.enqueue(QueueItem(message, commit_id, self.refs.current_branch))
+        self._log_dsa("Queue (FIFO)", "enqueue", "O(1)", f"Queued [{commit_id}] for remote push. Queue size: {self.push_queue.size()}.")
 
         self._record_history("Commit", f"[{commit_id}]", f"Committed '{message}' by {author}")
         return commit_node
@@ -355,6 +405,22 @@ class GitEngine:
         self._log_dsa("Stack (LIFO)", "stash pop", "O(1)", f"Restored state '{item.message}'.")
         self._record_history("Stash Pop", item.message, "Restored top item from LIFO stack")
         return True, f"Restored stash: '{item.message}'."
+
+    def enqueue_push(self, task_note: str = "") -> Tuple[bool, str]:
+        head_id = self.refs.head_commit_id or "---"
+        title = task_note.strip() or (self.head_node.message if self.head_node else "Sync task")
+        self.push_queue.enqueue(QueueItem(title, head_id, self.refs.current_branch))
+        self._log_dsa("Queue (FIFO)", "enqueue", "O(1)", f"Enqueued '{title}' [{head_id}] at REAR. Size: {self.push_queue.size()}.")
+        self._record_history("Queue Enqueue", title, f"Added to FIFO Push Queue [{head_id}] (Size: {self.push_queue.size()})")
+        return True, f"Enqueued '{title}'."
+
+    def dequeue_push(self) -> Tuple[bool, str]:
+        item = self.push_queue.dequeue()
+        if not item:
+            return False, "Push queue is currently empty."
+        self._log_dsa("Queue (FIFO)", "dequeue", "O(1)", f"Processed & pushed '{item.task_title}' [{item.commit_id}] from FRONT.")
+        self._record_history("Queue Dequeue", item.task_title, f"Synced commit [{item.commit_id}] (FIFO Front)")
+        return True, f"Pushed & dequeued '{item.task_title}' [{item.commit_id}]."
 
     def record_search(self, query: str, match_count: int) -> None:
         q = query.strip()
@@ -793,7 +859,7 @@ def render_html_table(headers: List[str], rows: List[List[Any]]) -> str:
     return table_content
 
 # Safe Session State Initialization (Crash-proof & Persistent)
-if "engine" not in st.session_state or not hasattr(st.session_state.engine, "action_history"):
+if "engine" not in st.session_state or not hasattr(st.session_state.engine, "push_queue"):
     st.session_state.engine = GitEngine()
 
 engine: GitEngine = st.session_state.engine
@@ -814,7 +880,7 @@ with st.sidebar:
 
     main_view = st.radio(
         "Navigation:",
-        ["Workspace (4 Data Structures)", "Analytics Dashboard"],
+        ["Workspace (5 Data Structures)", "Analytics Dashboard"],
         index=0
     )
 
@@ -876,12 +942,12 @@ with st.sidebar:
 
 
 # ==================================================================================================
-# VIEW 1: ALL 4 DATA STRUCTURES TOGETHER IN MONOCHROME WORKSPACE
+# VIEW 1: ALL 5 DATA STRUCTURES TOGETHER IN MONOCHROME WORKSPACE
 # ==================================================================================================
 
-if main_view == "Workspace (4 Data Structures)":
+if main_view == "Workspace (5 Data Structures)":
     st.markdown("## Version Control Workspace")
-    st.caption("Linked List, Stack, Hash Map, and Graph integrated in a single executive view.")
+    st.caption("Linked List, Stack, Queue, Hash Map, and Graph integrated in a single executive view.")
 
     # Top Row: Code Editor & Monochrome Small-Dot Graph
     col_code, col_graph = st.columns([1.15, 0.85])
@@ -1014,6 +1080,65 @@ if main_view == "Workspace (4 Data Structures)":
                 <span style="color:#6b7280; font-size:13px; margin-left:14px;">Branch: <code>{item.branch}</code> | Saved: {item.timestamp}</span>
             </div>
             """, unsafe_allow_html=True)
+
+    st.markdown("---")
+
+    # ----------------------------------------------------------------------------------------------
+    # 3. QUEUE (GIT PUSH / SYNC PIPELINE - FIFO)
+    # ----------------------------------------------------------------------------------------------
+    st.markdown(f"### 3. Queue (Git Push Pipeline - FIFO) — Pending: `{engine.push_queue.size()}`")
+    st.caption("Commits & sync tasks wait in a First-In, First-Out (FIFO) Queue. Oldest item at FRONT is processed first.")
+
+    col_q_in, col_q_enq, col_q_deq = st.columns([2.1, 1.0, 1.15])
+    with col_q_in:
+        queue_note = st.text_input("Queue Task:", placeholder="e.g. Push hotfix to origin (optional)", label_visibility="collapsed")
+    with col_q_enq:
+        if st.button("Enqueue (Rear)", use_container_width=True):
+            ok, msg = engine.enqueue_push(queue_note)
+            st.success(msg)
+            st.rerun()
+    with col_q_deq:
+        if st.button("Dequeue (Front)", use_container_width=True):
+            ok, msg = engine.dequeue_push()
+            if ok:
+                st.success(msg)
+            else:
+                st.warning(msg)
+            st.rerun()
+
+    queued_items = engine.push_queue.get_all()
+    if not queued_items:
+        st.caption("Push queue is currently empty. Commit changes or click 'Enqueue (Rear)' to add items.")
+    else:
+        q_cards = []
+        total_q = len(queued_items)
+        for i, q_item in enumerate(queued_items):
+            if i == 0 and total_q == 1:
+                q_badge = "FRONT & REAR (FIFO)"
+            elif i == 0:
+                q_badge = "FRONT (Next Out)"
+            elif i == total_q - 1:
+                q_badge = "REAR (Last In)"
+            else:
+                q_badge = f"Pos #{i+1}"
+
+            is_front_cls = " is-head" if i == 0 else ""
+            q_title = html.escape(q_item.task_title)
+            q_cid = html.escape(q_item.commit_id)
+            q_br = html.escape(q_item.branch)
+            q_ts = html.escape(q_item.timestamp)
+
+            q_cards.append(
+                f"<div class='ll-node-card{is_front_cls}'>"
+                f"<div class='ll-node-top'><span>{q_badge}</span><span>[{q_cid}]</span></div>"
+                f"<div class='ll-node-body'>"
+                f"<div class='ll-node-msg' title='{q_title}'>{q_title}</div>"
+                f"<div class='ll-node-meta'>{q_br} • {q_ts}</div>"
+                f"</div>"
+                f"</div>"
+            )
+        q_flow = "<div class='ll-arrow'>➔</div>".join(q_cards)
+        st.markdown(f"<div class='ll-chain-wrapper'>{q_flow}</div>", unsafe_allow_html=True)
 
     # ----------------------------------------------------------------------------------------------
     # DATA STRUCTURE REGISTRY TABLES (ARRANGED SEQUENTIALLY: EK KY NEECHY DUSRA)
@@ -1180,8 +1305,8 @@ elif main_view == "Analytics Dashboard":
     st.markdown("## Repository Analytics Dashboard")
     st.caption("Key version control metrics and recent operational logs.")
 
-    # 4 Executive Monochrome Metric Cards
-    c1, c2, c3, c4 = st.columns(4)
+    # 5 Executive Monochrome Metric Cards
+    c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
         st.markdown(f"""
         <div class="clean-metric">
@@ -1195,7 +1320,7 @@ elif main_view == "Analytics Dashboard":
         <div class="clean-metric">
             <div class="metric-label">Active Branches</div>
             <div class="metric-number">{len(engine.refs.branches)}</div>
-            <div style="font-size:11px; color:#4b5563; margin-top:4px;">Hash Map Reference Keys</div>
+            <div style="font-size:11px; color:#4b5563; margin-top:4px;">Hash Map Keys</div>
         </div>
         """, unsafe_allow_html=True)
     with c3:
@@ -1207,6 +1332,14 @@ elif main_view == "Analytics Dashboard":
         </div>
         """, unsafe_allow_html=True)
     with c4:
+        st.markdown(f"""
+        <div class="clean-metric">
+            <div class="metric-label">Push Queue</div>
+            <div class="metric-number">{engine.push_queue.size()}</div>
+            <div style="font-size:11px; color:#4b5563; margin-top:4px;">FIFO Queue Items</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with c5:
         st.markdown(f"""
         <div class="clean-metric">
             <div class="metric-label">Stored Objects</div>
