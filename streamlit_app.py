@@ -369,7 +369,14 @@ class GitEngine:
         if len(self.dsa_logs) > 25:
             self.dsa_logs.pop()
 
-    def commit(self, message: str, author: str = "Developer") -> CommitNode:
+    def commit(
+        self,
+        message: str,
+        author: str = "Developer",
+        base_salary: float = 50000.0,
+        bonus: float = 5000.0,
+        tax_pct: float = 5.0
+    ) -> CommitNode:
         parent_node = self.head_node
         parent_id_str = parent_node.commit_id if parent_node else "ROOT"
         curr_time = time.time()
@@ -398,7 +405,26 @@ class GitEngine:
         self.push_queue.enqueue(QueueItem(message, commit_id, self.refs.current_branch))
         self._log_dsa("Queue (FIFO)", "enqueue", "O(1)", f"Queued [{commit_id}] for remote push. Queue size: {self.push_queue.size()}.")
 
-        self._record_history("Commit", f"[{commit_id}]", f"Committed '{message}' by {author}")
+        # Auto-add Commit Payroll Record to the live Payroll List
+        pay_id = f"CMT-{commit_id.upper()}"
+        gross = float(base_salary) + float(bonus)
+        tax_amt = round(gross * (float(tax_pct) / 100.0), 2)
+        net_sal = round(gross - tax_amt, 2)
+        self.payroll_records[pay_id] = {
+            "emp_id": pay_id,
+            "name": author.strip() or "Developer",
+            "role": f"Commit: {message[:28]}",
+            "base_salary": float(base_salary),
+            "bonus": float(bonus),
+            "tax_pct": float(tax_pct),
+            "tax_amount": tax_amt,
+            "net_salary": net_sal,
+            "status": "Pending",
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self._log_dsa("Hash Map", "Commit Payroll Put", "O(1)", f"Added payroll entry [{pay_id}] for {author} (Net: Rs. {net_sal:,.0f}).")
+
+        self._record_history("Commit", f"[{commit_id}]", f"Committed '{message}' by {author} (Payroll: Rs. {net_sal:,.0f})")
         return commit_node
 
     def create_branch(self, branch_name: str) -> Tuple[bool, str]:
@@ -1073,19 +1099,33 @@ if main_view == "Workspace (5 Data Structures)":
             engine.working_content = edited_text
 
         # Spacious, clean layout ensuring NO truncation of "Commit Changes"
-        col_m1, col_m2 = st.columns([2.3, 1.0])
+        col_m1, col_m2 = st.columns([2.1, 1.1])
         with col_m1:
             c_msg = st.text_input("Commit Message:", placeholder="e.g. Added tax calculation")
         with col_m2:
-            author = st.text_input("Author:", value="Developer")
+            author = st.text_input("Author / Employee:", value="Laiba Khan")
 
-        # Full-width Solid Black Primary Button with Bright Crisp WHITE Text
+        col_p1, col_p2, col_p3 = st.columns(3)
+        with col_p1:
+            c_base = st.number_input("Base Salary (Rs.):", min_value=0.0, value=50000.0, step=5000.0, key="cmt_base")
+        with col_p2:
+            c_bonus = st.number_input("Commit Bonus (Rs.):", min_value=0.0, value=5000.0, step=1000.0, key="cmt_bonus")
+        with col_p3:
+            c_tax = st.number_input("Tax (%):", min_value=0.0, max_value=50.0, value=5.0, step=0.5, key="cmt_tax")
+
+        # Full-width Solid Blue Primary Button with Bright Crisp WHITE Text
         if st.button("Commit Changes", type="primary", use_container_width=True):
             if not c_msg:
                 st.error("Please enter a commit message.")
             else:
-                nc = engine.commit(message=c_msg, author=author)
-                st.success(f"Committed [{nc.commit_id}] successfully.")
+                nc = engine.commit(
+                    message=c_msg,
+                    author=author,
+                    base_salary=c_base,
+                    bonus=c_bonus,
+                    tax_pct=c_tax
+                )
+                st.success(f"Committed [{nc.commit_id}] & added to Payroll List successfully.")
                 st.rerun()
 
     with col_graph:
@@ -1149,6 +1189,55 @@ if main_view == "Workspace (5 Data Structures)":
             st.caption("No parent commit available for diff.")
 
     st.markdown("---")
+
+    # ----------------------------------------------------------------------------------------------
+    # LIVE COMMIT PAYROLL LIST (AUTO-POPULATED ON EVERY COMMIT)
+    # ----------------------------------------------------------------------------------------------
+    ws_pay_records = list(reversed(list(engine.payroll_records.values())))
+    ws_total_net = sum(r.get("net_salary", 0.0) for r in ws_pay_records)
+    ws_paid_cnt = sum(1 for r in ws_pay_records if r.get("status") == "Paid")
+    ws_pend_cnt = len(ws_pay_records) - ws_paid_cnt
+
+    st.markdown(f"### ■ Live Commit Payroll List — {len(ws_pay_records)} Entries (Total Net: Rs. {ws_total_net:,.0f})")
+    st.caption(f"Every commit automatically creates a payroll entry here. Paid: {ws_paid_cnt} | Pending: {ws_pend_cnt}")
+
+    if ws_pay_records:
+        ws_pay_headers = ["Payroll / Commit ID", "Employee / Author", "Role / Commit Task", "Base Salary", "Bonus", "Tax (%)", "Net Salary", "Status", "Updated"]
+        ws_pay_rows = []
+        for r in ws_pay_records:
+            st_val = r.get("status", "Pending")
+            st_pill = "<span class='status-pill-active'>● Paid</span>" if st_val == "Paid" else "<span class='status-pill-inactive'>Pending</span>"
+            ws_pay_rows.append([
+                f"<code style='background:#eff6ff; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(r.get('emp_id', ''))}</code>",
+                f"<strong>{html.escape(r.get('name', ''))}</strong>",
+                html.escape(r.get("role", "")),
+                f"Rs. {r.get('base_salary', 0.0):,.0f}",
+                f"Rs. {r.get('bonus', 0.0):,.0f}",
+                f"{r.get('tax_pct', 0.0):.1f}%",
+                f"<strong>Rs. {r.get('net_salary', 0.0):,.0f}</strong>",
+                st_pill,
+                html.escape(r.get("updated_at", "")),
+            ])
+        st.markdown(render_html_table(ws_pay_headers, ws_pay_rows), unsafe_allow_html=True)
+
+        col_wp1, col_wp2, col_wp3 = st.columns([1.8, 1.1, 1.1])
+        with col_wp1:
+            ws_emp_ids = [r.get("emp_id", "") for r in ws_pay_records]
+            ws_sel_emp = st.selectbox("Select Payroll ID to Pay:", ws_emp_ids, label_visibility="collapsed", key="ws_pay_sel")
+        with col_wp2:
+            if st.button("Pay Selected", use_container_width=True, key="ws_pay_one"):
+                ok, msg = engine.process_employee_salary(ws_sel_emp)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+        with col_wp3:
+            if st.button("Pay All Pending", type="primary", use_container_width=True, key="ws_pay_all"):
+                ok, msg = engine.process_all_pending_payroll()
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.info(msg)
 
     st.markdown("---")
 
