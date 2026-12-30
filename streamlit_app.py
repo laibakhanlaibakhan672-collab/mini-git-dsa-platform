@@ -177,9 +177,54 @@ class GitEngine:
         self.working_content: str = DEFAULT_WORKING_CONTENT
         self.dsa_logs: List[Dict[str, Any]] = []
         self.action_history: List[Dict[str, str]] = []
+        self.payroll_records: Dict[str, Dict[str, Any]] = {}
 
         if not self.load_state():
+            self._init_default_payroll()
             self.commit(message="Initial commit with project setup", author="System")
+        elif not self.payroll_records:
+            self._init_default_payroll()
+            self.save_state()
+
+    def _init_default_payroll(self) -> None:
+        self.payroll_records = {
+            "EMP-101": {
+                "emp_id": "EMP-101",
+                "name": "Laiba Khan",
+                "role": "Lead Developer",
+                "base_salary": 120000.0,
+                "bonus": 15000.0,
+                "tax_pct": 5.0,
+                "tax_amount": 6750.0,
+                "net_salary": 128250.0,
+                "status": "Paid",
+                "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+            "EMP-102": {
+                "emp_id": "EMP-102",
+                "name": "Ali Raza",
+                "role": "Backend Engineer",
+                "base_salary": 95000.0,
+                "bonus": 10000.0,
+                "tax_pct": 5.0,
+                "tax_amount": 5250.0,
+                "net_salary": 99750.0,
+                "status": "Pending",
+                "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+            "EMP-103": {
+                "emp_id": "EMP-103",
+                "name": "Sara Ahmed",
+                "role": "QA & DSA Analyst",
+                "base_salary": 80000.0,
+                "bonus": 5000.0,
+                "tax_pct": 5.0,
+                "tax_amount": 4250.0,
+                "net_salary": 80750.0,
+                "status": "Pending",
+                "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+        }
 
     def _record_history(self, action_type: str, target: str, details: str) -> None:
         self.action_history.insert(0, {
@@ -235,6 +280,7 @@ class GitEngine:
                 "push_queue": queue_data,
                 "dsa_logs": self.dsa_logs,
                 "action_history": self.action_history,
+                "payroll_records": self.payroll_records,
             }
             with open(HISTORY_FILE, "w", encoding="utf-8") as f:
                 json.dump(payload, f, indent=2)
@@ -298,6 +344,7 @@ class GitEngine:
 
             self.dsa_logs = payload.get("dsa_logs", [])
             self.action_history = payload.get("action_history", [])
+            self.payroll_records = payload.get("payroll_records", {})
             return True
         except Exception:
             return False
@@ -427,6 +474,57 @@ class GitEngine:
         if q:
             self._record_history("Search", f'"{q}"', f"Found {match_count} matching commit(s)")
 
+    def add_payroll_employee(
+        self, emp_id: str, name: str, role: str, base_salary: float, bonus: float, tax_pct: float
+    ) -> Tuple[bool, str]:
+        eid = emp_id.strip().upper()
+        ename = name.strip()
+        erole = role.strip() or "Developer"
+        if not eid or not ename:
+            return False, "Employee ID and Name are required."
+        gross = float(base_salary) + float(bonus)
+        tax_amt = round(gross * (float(tax_pct) / 100.0), 2)
+        net = round(gross - tax_amt, 2)
+        self.payroll_records[eid] = {
+            "emp_id": eid,
+            "name": ename,
+            "role": erole,
+            "base_salary": float(base_salary),
+            "bonus": float(bonus),
+            "tax_pct": float(tax_pct),
+            "tax_amount": tax_amt,
+            "net_salary": net,
+            "status": "Pending",
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self._log_dsa("Hash Map", "Payroll Put", "O(1)", f"Saved payroll record [{eid}] ({ename}).")
+        self._record_history("Payroll Add", eid, f"Added {ename} — Net Salary: {net:,.2f}")
+        return True, f"Employee {eid} ({ename}) saved with Net Salary {net:,.2f}."
+
+    def process_employee_salary(self, emp_id: str) -> Tuple[bool, str]:
+        eid = emp_id.strip().upper()
+        rec = self.payroll_records.get(eid)
+        if not rec:
+            return False, f"Employee [{eid}] not found."
+        rec["status"] = "Paid"
+        rec["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        self._log_dsa("Hash Map", "Payroll Lookup & Pay", "O(1)", f"Paid salary to [{eid}] ({rec['name']}).")
+        self._record_history("Payroll Paid", eid, f"Disbursed {rec['net_salary']:,.2f} to {rec['name']}")
+        return True, f"Salary marked Paid for {eid} ({rec['name']})."
+
+    def process_all_pending_payroll(self) -> Tuple[bool, str]:
+        paid_count = 0
+        for eid, rec in self.payroll_records.items():
+            if rec.get("status") != "Paid":
+                rec["status"] = "Paid"
+                rec["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                paid_count += 1
+        if paid_count == 0:
+            return False, "All employees are already marked Paid."
+        self._log_dsa("Queue / Hash Map", "Batch Payroll Run", "O(N)", f"Processed {paid_count} pending salaries.")
+        self._record_history("Payroll Batch", f"{paid_count} Staff", f"Processed all {paid_count} pending payouts")
+        return True, f"Processed {paid_count} pending salary payouts."
+
 
 # ==================================================================================================
 # STREAMLIT UI: EXECUTIVE MONOCHROME SUITE
@@ -439,82 +537,83 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom High-Contrast Professional Monochrome CSS (Refined & Targeted)
+# Custom High-Contrast Professional Light Blue CSS (Refined & Targeted)
 st.markdown("""
 <style>
-    /* Global Base */
+    /* Global Base: Soft Ice-Blue Theme */
     .stApp {
-        background-color: #ffffff !important;
-        color: #111827 !important;
+        background-color: #f0f7ff !important;
+        color: #0f172a !important;
     }
 
-    /* Global Base Font */
+    /* Global Base Font (Increased Size for Crisp Readability) */
     html, body, .stApp {
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif !important;
-        font-size: 15.5px !important;
-        color: #111827 !important;
+        font-size: 17px !important;
+        color: #0f172a !important;
     }
 
     /* Target Text Elements Specifically (Never break icon fonts or badges) */
     p, label, input, textarea, .stMarkdown p, .stMarkdown li {
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif !important;
-        color: #111827 !important;
+        font-size: 16.5px !important;
+        color: #0f172a !important;
     }
 
-    /* Professional High-Contrast Badges (Clean White/Light, Zero Black Smudges) */
+    /* Professional High-Contrast Light Blue Badges */
     .status-pill-active {
-        background-color: #ffffff !important;
-        color: #000000 !important;
-        border: 1.5px solid #000000 !important;
-        padding: 3px 10px !important;
+        background-color: #dbeafe !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #1d4ed8 !important;
+        padding: 3px 11px !important;
         border-radius: 12px !important;
-        font-size: 12px !important;
+        font-size: 13px !important;
         font-weight: 700 !important;
         display: inline-block !important;
         white-space: nowrap !important;
     }
     .status-pill-inactive {
-        background-color: #f9fafb !important;
-        color: #6b7280 !important;
-        border: 1px solid #d1d5db !important;
-        padding: 3px 10px !important;
+        background-color: #f8fafc !important;
+        color: #475569 !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 3px 11px !important;
         border-radius: 12px !important;
-        font-size: 12px !important;
+        font-size: 13px !important;
         font-weight: 600 !important;
         display: inline-block !important;
         white-space: nowrap !important;
     }
     .complexity-pill {
-        background-color: #f8fafc !important;
-        color: #000000 !important;
-        border: 1.5px solid #000000 !important;
-        padding: 2px 8px !important;
+        background-color: #eff6ff !important;
+        color: #1e40af !important;
+        border: 1.5px solid #2563eb !important;
+        padding: 2px 9px !important;
         border-radius: 4px !important;
-        font-size: 12px !important;
+        font-size: 13px !important;
         font-weight: 700 !important;
         font-family: monospace, Calibri, sans-serif !important;
         display: inline-block !important;
         white-space: nowrap !important;
     }
     .branch-pill {
-        background-color: #ffffff !important;
-        color: #000000 !important;
-        border: 1.5px solid #000000 !important;
-        padding: 2px 8px !important;
+        background-color: #eff6ff !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #2563eb !important;
+        padding: 2px 9px !important;
         border-radius: 12px !important;
-        font-size: 12px !important;
+        font-size: 13px !important;
         font-weight: 700 !important;
         display: inline-block !important;
         white-space: nowrap !important;
     }
     .lifo-pill {
-        background-color: #ffffff !important;
-        color: #000000 !important;
-        border: 1.5px solid #000000 !important;
-        padding: 2px 8px !important;
+        background-color: #dbeafe !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #1d4ed8 !important;
+        padding: 2px 9px !important;
         border-radius: 4px !important;
         font-weight: 700 !important;
-        font-size: 12px !important;
+        font-size: 13px !important;
         margin-right: 10px !important;
         display: inline-block !important;
         white-space: nowrap !important;
@@ -540,302 +639,309 @@ st.markdown("""
         direction: ltr !important;
     }
 
-    /* Expander Component: Clean Monochrome Box with Proper Spacing */
+    /* Expander Component: Clean Light Blue Box */
     details[data-testid="stExpander"] {
-        border: 1.5px solid #000000 !important;
-        border-radius: 4px !important;
+        border: 1.5px solid #2563eb !important;
+        border-radius: 6px !important;
         background-color: #ffffff !important;
         margin-top: 8px !important;
         margin-bottom: 12px !important;
     }
     details[data-testid="stExpander"] summary {
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif !important;
-        font-size: 15px !important;
-        font-weight: 600 !important;
-        color: #000000 !important;
-        padding: 9px 12px !important;
-        background-color: #fafafa !important;
-        border-radius: 3px !important;
+        font-size: 16.5px !important;
+        font-weight: 700 !important;
+        color: #1e3a8a !important;
+        padding: 10px 14px !important;
+        background-color: #eff6ff !important;
+        border-radius: 4px !important;
     }
     details[data-testid="stExpander"] summary:hover {
-        background-color: #f3f4f6 !important;
+        background-color: #dbeafe !important;
     }
 
     h1, h2, h3, h4 {
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif !important;
-        color: #000000 !important;
+        color: #1e3a8a !important;
         font-weight: 700 !important;
-        letter-spacing: -0.3px !important;
+        letter-spacing: -0.2px !important;
     }
 
-    h1 { font-size: 24px !important; margin-bottom: 2px !important; }
-    h2 { font-size: 19px !important; margin-bottom: 2px !important; }
-    h3 { font-size: 16px !important; margin-bottom: 2px !important; }
+    h1 { font-size: 28px !important; margin-bottom: 4px !important; }
+    h2 { font-size: 22px !important; margin-bottom: 4px !important; }
+    h3 { font-size: 18.5px !important; margin-bottom: 4px !important; }
+    h4 { font-size: 16.5px !important; margin-bottom: 4px !important; }
 
-    /* Left Sidebar: Executive Minimalist Crisp Grayscale */
+    /* Left Sidebar: Crisp Light Sky Blue */
     section[data-testid="stSidebar"] {
-        background-color: #fafafa !important;
-        border-right: 1.5px solid #000000 !important;
+        background-color: #dbeafe !important;
+        border-right: 2px solid #1d4ed8 !important;
     }
 
     section[data-testid="stSidebar"] * {
-        color: #111827 !important;
+        color: #0f172a !important;
     }
 
-    /* Primary Action Button (Commit Changes): Solid Black with Bright Crisp WHITE Text */
+    /* Primary Action Button: Royal Blue with Bright Crisp WHITE Text */
     button[kind="primary"], 
     button[data-testid="baseButton-primary"], 
     .stButton > button[kind="primary"] {
-        background-color: #000000 !important;
-        border: 1.5px solid #000000 !important;
-        border-radius: 4px !important;
-        padding: 9px 20px !important;
+        background-color: #1d4ed8 !important;
+        border: 1.5px solid #1e40af !important;
+        border-radius: 5px !important;
+        padding: 10px 22px !important;
         white-space: nowrap !important;
-        min-height: 40px !important;
+        min-height: 42px !important;
+        font-size: 16px !important;
     }
     button[kind="primary"] *, 
     button[data-testid="baseButton-primary"] *, 
     .stButton > button[kind="primary"] * {
         color: #ffffff !important;
         font-weight: 700 !important;
+        font-size: 16px !important;
     }
     button[kind="primary"]:hover, 
     .stButton > button[kind="primary"]:hover {
-        background-color: #262626 !important;
-        border-color: #000000 !important;
+        background-color: #1e40af !important;
+        border-color: #1e3a8a !important;
     }
     button[kind="primary"]:hover *, 
     .stButton > button[kind="primary"]:hover * {
         color: #ffffff !important;
     }
 
-    /* Secondary Buttons: Clean White with Subtle Border, Gentle Gray Hover (NEVER Solid Black) */
+    /* Secondary Buttons: Crisp White with Blue Border & Soft Light-Blue Hover */
     button[kind="secondary"], 
     button[data-testid="baseButton-secondary"], 
     .stButton > button:not([kind="primary"]) {
         background-color: #ffffff !important;
-        color: #111827 !important;
-        border: 1.5px solid #000000 !important;
-        border-radius: 4px !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #2563eb !important;
+        border-radius: 5px !important;
         font-weight: 600 !important;
+        font-size: 15.5px !important;
         white-space: nowrap !important;
-        padding: 6px 14px !important;
-        min-height: 38px !important;
+        padding: 7px 14px !important;
+        min-height: 40px !important;
     }
     button[kind="secondary"] *, 
     button[data-testid="baseButton-secondary"] *, 
     .stButton > button:not([kind="primary"]) * {
-        color: #111827 !important;
+        color: #1e3a8a !important;
+        font-size: 15.5px !important;
     }
     button[kind="secondary"]:hover, 
     .stButton > button:not([kind="primary"]):hover {
-        background-color: #f3f4f6 !important;
-        border-color: #000000 !important;
-        color: #111827 !important;
+        background-color: #dbeafe !important;
+        border-color: #1d4ed8 !important;
+        color: #1e3a8a !important;
     }
     button[kind="secondary"]:hover *, 
     .stButton > button:not([kind="primary"]):hover * {
-        color: #111827 !important;
+        color: #1e3a8a !important;
     }
     button[kind="secondary"]:active, 
     button[kind="secondary"]:focus, 
     .stButton > button:not([kind="primary"]):focus {
-        background-color: #e5e7eb !important;
-        border-color: #000000 !important;
-        color: #111827 !important;
+        background-color: #bfdbfe !important;
+        border-color: #1d4ed8 !important;
+        color: #1e3a8a !important;
     }
     button[kind="secondary"]:active *, 
     button[kind="secondary"]:focus *, 
     .stButton > button:not([kind="primary"]):focus * {
-        color: #111827 !important;
+        color: #1e3a8a !important;
     }
 
-    /* Professional High-Contrast HTML Table (Crisp Monochrome, Zero Truncation) */
+    /* Professional High-Contrast Light Blue HTML Table (Zero Truncation) */
     .pro-table-wrapper {
         width: 100%;
         overflow-x: auto;
-        border: 1.5px solid #000000;
-        border-radius: 5px;
+        border: 1.5px solid #1d4ed8;
+        border-radius: 6px;
         margin-top: 8px;
         margin-bottom: 22px;
         background: #ffffff;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.08);
     }
     .pro-table {
         width: 100%;
         border-collapse: collapse;
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif;
-        font-size: 14.5px;
+        font-size: 15.5px;
         text-align: left;
     }
     .pro-table th {
-        background-color: #000000 !important;
+        background-color: #1d4ed8 !important;
         color: #ffffff !important;
         font-weight: 700 !important;
         text-align: left !important;
-        padding: 10px 14px !important;
-        border-bottom: 2px solid #000000 !important;
-        border-right: 1px solid #333333 !important;
+        padding: 11px 14px !important;
+        border-bottom: 2px solid #1e40af !important;
+        border-right: 1px solid #3b82f6 !important;
         white-space: nowrap !important;
         letter-spacing: 0.2px !important;
     }
     .pro-table td {
-        padding: 9px 14px !important;
-        border-bottom: 1px solid #e5e7eb !important;
-        border-right: 1px solid #e5e7eb !important;
-        color: #111827 !important;
+        padding: 10px 14px !important;
+        border-bottom: 1px solid #dbeafe !important;
+        border-right: 1px solid #eff6ff !important;
+        color: #0f172a !important;
         white-space: nowrap !important;
         background-color: inherit;
     }
     .pro-table tr:nth-child(even) {
-        background-color: #f9fafb !important;
+        background-color: #eff6ff !important;
     }
     .pro-table tr:nth-child(odd) {
         background-color: #ffffff !important;
     }
     .pro-table tr:hover {
-        background-color: #f3f4f6 !important;
+        background-color: #dbeafe !important;
     }
 
     /* Clean Metric Boxes */
     .clean-metric {
         background: #ffffff;
-        border: 1.5px solid #000000;
-        border-radius: 4px;
-        padding: 14px;
+        border: 1.5px solid #2563eb;
+        border-radius: 6px;
+        padding: 16px;
         text-align: center;
+        box-shadow: 0 2px 4px rgba(37, 99, 235, 0.08);
     }
     .metric-number {
-        font-size: 32px;
+        font-size: 34px;
         font-weight: 800;
-        color: #000000;
+        color: #1d4ed8;
     }
     .metric-label {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 700;
         text-transform: uppercase;
-        color: #4b5563;
+        color: #1e40af;
         letter-spacing: 0.5px;
     }
 
     /* Stack Box */
     .stack-record-box {
         background: #ffffff;
-        border: 1.5px solid #000000;
-        border-radius: 4px;
-        padding: 9px 14px;
+        border: 1.5px solid #2563eb;
+        border-radius: 5px;
+        padding: 10px 14px;
         margin-bottom: 8px;
         display: flex;
         align-items: center;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        box-shadow: 0 1px 3px rgba(37, 99, 235, 0.06);
     }
 
     /* Diff View */
     .diff-box {
         font-family: monospace;
-        font-size: 13.5px;
+        font-size: 14.5px;
         line-height: 1.5;
-        border: 1px solid #000000;
-        border-radius: 4px;
+        border: 1.5px solid #2563eb;
+        border-radius: 5px;
         padding: 10px;
         background: #ffffff;
     }
     .diff-add { background: #dcfce7; color: #166534; padding: 1px 4px; }
     .diff-rem { background: #fee2e2; color: #991b1b; padding: 1px 4px; }
-    .diff-ctx { color: #4b5563; padding: 1px 4px; }
+    .diff-ctx { color: #475569; padding: 1px 4px; }
 
-    /* Visual Linked List Node-and-Pointer Chain */
+    /* Visual Linked List & Queue Node-and-Pointer Chain */
     .ll-chain-wrapper {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 10px;
         padding: 14px;
-        background-color: #fafafa;
-        border: 1.5px solid #000000;
+        background-color: #eff6ff;
+        border: 1.5px solid #2563eb;
         border-radius: 6px;
         margin-top: 6px;
         margin-bottom: 14px;
     }
     .ll-node-card {
         background-color: #ffffff;
-        border: 1.5px solid #000000;
-        border-radius: 5px;
-        min-width: 195px;
-        max-width: 235px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.06);
+        border: 1.5px solid #2563eb;
+        border-radius: 6px;
+        min-width: 205px;
+        max-width: 245px;
+        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.1);
         overflow: hidden;
     }
     .ll-node-card.is-head {
-        border: 2.5px solid #000000;
-        box-shadow: 0 3px 8px rgba(0,0,0,0.14);
+        border: 2.5px solid #1d4ed8;
+        box-shadow: 0 3px 10px rgba(29, 78, 216, 0.2);
     }
     .ll-node-top {
-        background-color: #f3f4f6;
-        border-bottom: 1.5px solid #000000;
-        padding: 5px 10px;
+        background-color: #dbeafe;
+        border-bottom: 1.5px solid #2563eb;
+        padding: 6px 10px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        font-size: 12.5px;
+        font-size: 13.5px;
         font-weight: 700;
-        color: #000000;
+        color: #1e3a8a;
     }
     .ll-node-card.is-head .ll-node-top {
-        background-color: #000000;
+        background-color: #1d4ed8;
         color: #ffffff !important;
     }
     .ll-node-card.is-head .ll-node-top span {
         color: #ffffff !important;
     }
     .ll-node-body {
-        padding: 8px 10px;
-        font-size: 13.5px;
-        color: #111827;
+        padding: 9px 11px;
+        font-size: 14.5px;
+        color: #0f172a;
     }
     .ll-node-msg {
         font-weight: 700;
-        color: #000000;
+        color: #1e3a8a;
         margin-bottom: 4px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
     .ll-node-meta {
-        font-size: 11.5px;
-        color: #4b5563;
+        font-size: 12.5px;
+        color: #475569;
     }
     .ll-node-ptr {
-        background-color: #f9fafb;
-        border-top: 1px dashed #9ca3af;
-        padding: 4px 10px;
+        background-color: #f8fafc;
+        border-top: 1px dashed #60a5fa;
+        padding: 5px 10px;
         font-family: monospace;
-        font-size: 11.5px;
-        color: #374151;
+        font-size: 12.5px;
+        color: #1e40af;
     }
     .ll-arrow {
-        font-size: 20px;
+        font-size: 22px;
         font-weight: 800;
-        color: #000000;
+        color: #1d4ed8;
         padding: 0 2px;
     }
     .ll-null-box {
         background-color: #ffffff;
-        border: 1.5px dashed #000000;
-        border-radius: 4px;
+        border: 1.5px dashed #2563eb;
+        border-radius: 5px;
         padding: 8px 12px;
         font-family: monospace;
-        font-size: 12.5px;
+        font-size: 13.5px;
         font-weight: 700;
-        color: #4b5563;
+        color: #1e40af;
     }
 
     /* Inputs */
     textarea, input {
-        border: 1.5px solid #000000 !important;
-        border-radius: 4px !important;
+        border: 1.5px solid #2563eb !important;
+        border-radius: 5px !important;
         background-color: #ffffff !important;
-        color: #111827 !important;
+        color: #0f172a !important;
+        font-size: 16px !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -859,7 +965,7 @@ def render_html_table(headers: List[str], rows: List[List[Any]]) -> str:
     return table_content
 
 # Safe Session State Initialization (Crash-proof & Persistent)
-if "engine" not in st.session_state or not hasattr(st.session_state.engine, "push_queue"):
+if "engine" not in st.session_state or not hasattr(st.session_state.engine, "payroll_records"):
     st.session_state.engine = GitEngine()
 
 engine: GitEngine = st.session_state.engine
@@ -880,7 +986,7 @@ with st.sidebar:
 
     main_view = st.radio(
         "Navigation:",
-        ["Workspace (5 Data Structures)", "Analytics Dashboard"],
+        ["Workspace (5 Data Structures)", "Payroll Management", "Analytics Dashboard"],
         index=0
     )
 
@@ -986,13 +1092,13 @@ if main_view == "Workspace (5 Data Structures)":
         st.markdown("### Lineage Graph (Circular Dot Nodes)")
         st.caption("Commits rendered as small circular dot nodes with dotted ancestry connectors.")
 
-        # Graphviz DOT: Pure Black & White (Solid Black HEAD dot, White Dotted Ancestors)
+        # Graphviz DOT: Light Blue Executive Theme (Solid Blue HEAD dot, White Dotted Ancestors)
         dot_lines = [
             "digraph G {",
             '  rankdir="TB";',
             '  bgcolor="transparent";',
             '  node [shape="circle", fixedsize=true, width=0.22, height=0.22, penwidth=2.0];',
-            '  edge [style="dotted", color="#111827", penwidth=1.8, arrowhead="vee", arrowsize=0.6];'
+            '  edge [style="dotted", color="#1e40af", penwidth=1.8, arrowhead="vee", arrowsize=0.6];'
         ]
 
         total_nodes = len(engine.commit_history_list)
@@ -1002,8 +1108,8 @@ if main_view == "Workspace (5 Data Structures)":
             c_msg_str = getattr(c, "message", "")[:18]
             is_head = cid == engine.refs.head_commit_id
 
-            fill_col = "#000000" if is_head else "#ffffff"
-            border_col = "#000000"
+            fill_col = "#1d4ed8" if is_head else "#ffffff"
+            border_col = "#1d4ed8"
             node_style = "filled" if is_head else "filled,dotted"
             head_str = " (HEAD)" if is_head else ""
             xlabel_text = f"Commit #{c_num}: {c_msg_str}{head_str}"
@@ -1363,3 +1469,126 @@ elif main_view == "Analytics Dashboard":
         st.markdown(render_html_table(log_headers, log_rows), unsafe_allow_html=True)
     else:
         st.caption("No operations logged yet.")
+
+
+# ==================================================================================================
+# VIEW 3: PAYROLL MANAGEMENT SYSTEM (HASH MAP O(1) LOOKUP & PAYOUT PROCESSING)
+# ==================================================================================================
+
+elif main_view == "Payroll Management":
+    st.markdown("## Developer & Staff Payroll System")
+    st.caption("Manage team salaries, bonuses, tax deductions, and payouts backed by O(1) Hash Map storage.")
+
+    records = list(engine.payroll_records.values())
+    total_staff = len(records)
+    total_net_payout = sum(r.get("net_salary", 0.0) for r in records)
+    paid_count = sum(1 for r in records if r.get("status") == "Paid")
+    pending_count = total_staff - paid_count
+
+    p1, p2, p3, p4 = st.columns(4)
+    with p1:
+        st.markdown(f"""
+        <div class="clean-metric">
+            <div class="metric-label">Total Staff</div>
+            <div class="metric-number">{total_staff}</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Hash Map Keys</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with p2:
+        st.markdown(f"""
+        <div class="clean-metric">
+            <div class="metric-label">Total Net Payroll</div>
+            <div class="metric-number">Rs. {total_net_payout:,.0f}</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Monthly Net Payout</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with p3:
+        st.markdown(f"""
+        <div class="clean-metric">
+            <div class="metric-label">Paid Salaries</div>
+            <div class="metric-number">{paid_count}</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Completed Payouts</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with p4:
+        st.markdown(f"""
+        <div class="clean-metric">
+            <div class="metric-label">Pending Payouts</div>
+            <div class="metric-number">{pending_count}</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Awaiting Processing</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("---")
+    col_add, col_pay = st.columns([1.25, 0.75])
+
+    with col_add:
+        st.markdown("### Add / Update Employee Payroll")
+        c_e1, c_e2, c_e3 = st.columns(3)
+        with c_e1:
+            emp_id_in = st.text_input("Employee ID:", placeholder="e.g. EMP-104")
+        with c_e2:
+            emp_name_in = st.text_input("Employee Name:", placeholder="e.g. Ayesha Khan")
+        with c_e3:
+            emp_role_in = st.text_input("Role / Designation:", value="Software Developer")
+
+        c_s1, c_s2, c_s3 = st.columns(3)
+        with c_s1:
+            base_sal_in = st.number_input("Base Salary (Rs.):", min_value=0.0, value=85000.0, step=5000.0)
+        with c_s2:
+            bonus_in = st.number_input("Bonus (Rs.):", min_value=0.0, value=5000.0, step=1000.0)
+        with c_s3:
+            tax_pct_in = st.number_input("Tax Deduction (%):", min_value=0.0, max_value=50.0, value=5.0, step=0.5)
+
+        if st.button("Save Employee to Payroll", type="primary", use_container_width=True):
+            ok, msg = engine.add_payroll_employee(emp_id_in, emp_name_in, emp_role_in, base_sal_in, bonus_in, tax_pct_in)
+            if ok:
+                st.success(msg)
+                st.rerun()
+            else:
+                st.error(msg)
+
+    with col_pay:
+        st.markdown("### Process Salary Payouts")
+        emp_ids = list(engine.payroll_records.keys())
+        if emp_ids:
+            selected_emp = st.selectbox("Select Employee ID (O(1) Lookup):", emp_ids)
+            if st.button("Pay Selected Employee", use_container_width=True):
+                ok, msg = engine.process_employee_salary(selected_emp)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+            st.markdown("<br>", unsafe_allow_html=True)
+            if st.button("Process All Pending Salaries", type="primary", use_container_width=True):
+                ok, msg = engine.process_all_pending_payroll()
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.info(msg)
+        else:
+            st.caption("No employee records available.")
+
+    st.markdown("---")
+    st.markdown("### Payroll Registry Table")
+    pay_headers = ["Employee ID", "Name", "Role", "Base Salary", "Bonus", "Tax (%)", "Tax Amount", "Net Salary", "Status", "Last Updated"]
+    pay_rows = []
+    for r in records:
+        st_val = r.get("status", "Pending")
+        st_pill = "<span class='status-pill-active'>● Paid</span>" if st_val == "Paid" else "<span class='status-pill-inactive'>Pending</span>"
+        pay_rows.append([
+            f"<code style='background:#eff6ff; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(r.get('emp_id', ''))}</code>",
+            f"<strong>{html.escape(r.get('name', ''))}</strong>",
+            html.escape(r.get("role", "")),
+            f"Rs. {r.get('base_salary', 0.0):,.0f}",
+            f"Rs. {r.get('bonus', 0.0):,.0f}",
+            f"{r.get('tax_pct', 0.0):.1f}%",
+            f"Rs. {r.get('tax_amount', 0.0):,.0f}",
+            f"<strong>Rs. {r.get('net_salary', 0.0):,.0f}</strong>",
+            st_pill,
+            html.escape(r.get("updated_at", "")),
+        ])
+    st.markdown(render_html_table(pay_headers, pay_rows), unsafe_allow_html=True)
