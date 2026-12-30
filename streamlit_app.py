@@ -1167,12 +1167,18 @@ if main_view == "Workspace (5 Data Structures)":
             st.session_state.editor_text = edited_text
             engine.working_content = edited_text
 
+        # Auto-clear commit inputs after a successful commit
+        if st.session_state.get("clear_commit_box", False):
+            st.session_state["commit_msg_input"] = ""
+            st.session_state["commit_author_input"] = ""
+            st.session_state["clear_commit_box"] = False
+
         # Spacious, clean layout ensuring NO truncation of "Commit Changes"
         col_m1, col_m2 = st.columns([2.1, 1.1])
         with col_m1:
-            c_msg = st.text_input("Commit Message:", placeholder="e.g. Added tax calculation")
+            c_msg = st.text_input("Commit Message:", placeholder="e.g. Added tax calculation", key="commit_msg_input")
         with col_m2:
-            author = st.text_input("Author / Employee:", value="Laiba Khan")
+            author = st.text_input("Author / Employee:", placeholder="e.g. Laiba Khan", key="commit_author_input")
 
         col_p1, col_p2, col_p3 = st.columns(3)
         with col_p1:
@@ -1189,11 +1195,12 @@ if main_view == "Workspace (5 Data Structures)":
             else:
                 nc = engine.commit(
                     message=c_msg,
-                    author=author,
+                    author=author.strip() or "Developer",
                     base_salary=c_base,
                     bonus=c_bonus,
                     tax_pct=c_tax
                 )
+                st.session_state["clear_commit_box"] = True
                 st.success(f"Committed [{nc.commit_id}]! Linked List, Stack (LIFO), Queue (FIFO), Hash Map, Graph & Payroll updated together.")
                 st.rerun()
 
