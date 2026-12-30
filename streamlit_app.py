@@ -572,7 +572,7 @@ st.markdown("""
 <style>
     /* Global Base: Soft Ice-Blue Theme */
     .stApp {
-        background-color: #f5f3ff !important;
+        background-color: #f0f7ff !important;
         color: #0f172a !important;
     }
 
@@ -592,9 +592,9 @@ st.markdown("""
 
     /* Professional High-Contrast Light Blue Badges */
     .status-pill-active {
-        background-color: #ede9fe !important;
-        color: #312e81 !important;
-        border: 1.5px solid #4338ca !important;
+        background-color: #dbeafe !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #1d4ed8 !important;
         padding: 3px 11px !important;
         border-radius: 12px !important;
         font-size: 13px !important;
@@ -614,9 +614,9 @@ st.markdown("""
         white-space: nowrap !important;
     }
     .complexity-pill {
-        background-color: #f5f3ff !important;
-        color: #3730a3 !important;
-        border: 1.5px solid #4f46e5 !important;
+        background-color: #f0f7ff !important;
+        color: #1e40af !important;
+        border: 1.5px solid #2563eb !important;
         padding: 2px 9px !important;
         border-radius: 4px !important;
         font-size: 13px !important;
@@ -626,9 +626,9 @@ st.markdown("""
         white-space: nowrap !important;
     }
     .branch-pill {
-        background-color: #f5f3ff !important;
-        color: #312e81 !important;
-        border: 1.5px solid #4f46e5 !important;
+        background-color: #f0f7ff !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #2563eb !important;
         padding: 2px 9px !important;
         border-radius: 12px !important;
         font-size: 13px !important;
@@ -637,9 +637,9 @@ st.markdown("""
         white-space: nowrap !important;
     }
     .lifo-pill {
-        background-color: #ede9fe !important;
-        color: #312e81 !important;
-        border: 1.5px solid #4338ca !important;
+        background-color: #dbeafe !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #1d4ed8 !important;
         padding: 2px 9px !important;
         border-radius: 4px !important;
         font-weight: 700 !important;
@@ -671,7 +671,7 @@ st.markdown("""
 
     /* Expander Component: Clean Light Blue Box */
     details[data-testid="stExpander"] {
-        border: 1.5px solid #4f46e5 !important;
+        border: 1.5px solid #2563eb !important;
         border-radius: 6px !important;
         background-color: #ffffff !important;
         margin-top: 8px !important;
@@ -681,18 +681,18 @@ st.markdown("""
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif !important;
         font-size: 16.5px !important;
         font-weight: 700 !important;
-        color: #312e81 !important;
+        color: #1e3a8a !important;
         padding: 10px 14px !important;
-        background-color: #f5f3ff !important;
+        background-color: #f0f7ff !important;
         border-radius: 4px !important;
     }
     details[data-testid="stExpander"] summary:hover {
-        background-color: #ede9fe !important;
+        background-color: #dbeafe !important;
     }
 
     h1, h2, h3, h4 {
         font-family: Calibri, 'Segoe UI', Candara, Arial, sans-serif !important;
-        color: #312e81 !important;
+        color: #1e3a8a !important;
         font-weight: 700 !important;
         letter-spacing: -0.2px !important;
     }
@@ -704,8 +704,8 @@ st.markdown("""
 
     /* Left Sidebar: Crisp Light Sky Blue */
     section[data-testid="stSidebar"] {
-        background-color: #ede9fe !important;
-        border-right: 2px solid #4338ca !important;
+        background-color: #dbeafe !important;
+        border-right: 2px solid #1d4ed8 !important;
     }
 
     section[data-testid="stSidebar"] * {
@@ -716,8 +716,8 @@ st.markdown("""
     button[kind="primary"], 
     button[data-testid="baseButton-primary"], 
     .stButton > button[kind="primary"] {
-        background-color: #4338ca !important;
-        border: 1.5px solid #3730a3 !important;
+        background-color: #1d4ed8 !important;
+        border: 1.5px solid #1e40af !important;
         border-radius: 5px !important;
         padding: 10px 22px !important;
         white-space: nowrap !important;
@@ -733,8 +733,8 @@ st.markdown("""
     }
     button[kind="primary"]:hover, 
     .stButton > button[kind="primary"]:hover {
-        background-color: #3730a3 !important;
-        border-color: #312e81 !important;
+        background-color: #1e40af !important;
+        border-color: #1e3a8a !important;
     }
     button[kind="primary"]:hover *, 
     .stButton > button[kind="primary"]:hover * {
@@ -746,8 +746,8 @@ st.markdown("""
     button[data-testid="baseButton-secondary"], 
     .stButton > button:not([kind="primary"]) {
         background-color: #ffffff !important;
-        color: #312e81 !important;
-        border: 1.5px solid #4f46e5 !important;
+        color: #1e3a8a !important;
+        border: 1.5px solid #2563eb !important;
         border-radius: 5px !important;
         font-weight: 600 !important;
         font-size: 15.5px !important;
@@ -758,42 +758,42 @@ st.markdown("""
     button[kind="secondary"] *, 
     button[data-testid="baseButton-secondary"] *, 
     .stButton > button:not([kind="primary"]) * {
-        color: #312e81 !important;
+        color: #1e3a8a !important;
         font-size: 15.5px !important;
     }
     button[kind="secondary"]:hover, 
     .stButton > button:not([kind="primary"]):hover {
-        background-color: #ede9fe !important;
-        border-color: #4338ca !important;
-        color: #312e81 !important;
+        background-color: #dbeafe !important;
+        border-color: #1d4ed8 !important;
+        color: #1e3a8a !important;
     }
     button[kind="secondary"]:hover *, 
     .stButton > button:not([kind="primary"]):hover * {
-        color: #312e81 !important;
+        color: #1e3a8a !important;
     }
     button[kind="secondary"]:active, 
     button[kind="secondary"]:focus, 
     .stButton > button:not([kind="primary"]):focus {
-        background-color: #ddd6fe !important;
-        border-color: #4338ca !important;
-        color: #312e81 !important;
+        background-color: #bfdbfe !important;
+        border-color: #1d4ed8 !important;
+        color: #1e3a8a !important;
     }
     button[kind="secondary"]:active *, 
     button[kind="secondary"]:focus *, 
     .stButton > button:not([kind="primary"]):focus * {
-        color: #312e81 !important;
+        color: #1e3a8a !important;
     }
 
     /* Professional High-Contrast Light Blue HTML Table (Zero Truncation) */
     .pro-table-wrapper {
         width: 100%;
         overflow-x: auto;
-        border: 1.5px solid #4338ca;
+        border: 1.5px solid #1d4ed8;
         border-radius: 6px;
         margin-top: 8px;
         margin-bottom: 22px;
         background: #ffffff;
-        box-shadow: 0 2px 5px rgba(79, 70, 229, 0.08);
+        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.08);
     }
     .pro-table {
         width: 100%;
@@ -803,66 +803,66 @@ st.markdown("""
         text-align: left;
     }
     .pro-table th {
-        background-color: #4338ca !important;
+        background-color: #1d4ed8 !important;
         color: #ffffff !important;
         font-weight: 700 !important;
         text-align: left !important;
         padding: 11px 14px !important;
-        border-bottom: 2px solid #3730a3 !important;
-        border-right: 1px solid #6366f1 !important;
+        border-bottom: 2px solid #1e40af !important;
+        border-right: 1px solid #3b82f6 !important;
         white-space: nowrap !important;
         letter-spacing: 0.2px !important;
     }
     .pro-table td {
         padding: 10px 14px !important;
-        border-bottom: 1px solid #ede9fe !important;
-        border-right: 1px solid #f5f3ff !important;
+        border-bottom: 1px solid #dbeafe !important;
+        border-right: 1px solid #f0f7ff !important;
         color: #0f172a !important;
         white-space: nowrap !important;
         background-color: inherit;
     }
     .pro-table tr:nth-child(even) {
-        background-color: #f5f3ff !important;
+        background-color: #f0f7ff !important;
     }
     .pro-table tr:nth-child(odd) {
         background-color: #ffffff !important;
     }
     .pro-table tr:hover {
-        background-color: #ede9fe !important;
+        background-color: #dbeafe !important;
     }
 
     /* Clean Metric Boxes */
     .clean-metric {
         background: #ffffff;
-        border: 1.5px solid #4f46e5;
+        border: 1.5px solid #2563eb;
         border-radius: 6px;
         padding: 16px;
         text-align: center;
-        box-shadow: 0 2px 4px rgba(79, 70, 229, 0.08);
+        box-shadow: 0 2px 4px rgba(37, 99, 235, 0.08);
     }
     .metric-number {
         font-size: 34px;
         font-weight: 800;
-        color: #4338ca;
+        color: #1d4ed8;
     }
     .metric-label {
         font-size: 13px;
         font-weight: 700;
         text-transform: uppercase;
-        color: #3730a3;
+        color: #1e40af;
         letter-spacing: 0.5px;
     }
 
     /* Stack Box */
     .stack-record-box {
         background: #ffffff;
-        border: 1.5px solid #4f46e5;
+        border: 1.5px solid #2563eb;
         border-radius: 5px;
         padding: 10px 14px;
         margin-bottom: 8px;
         display: flex;
         align-items: center;
-        box-shadow: 0 1px 3px rgba(79, 70, 229, 0.06);
+        box-shadow: 0 1px 3px rgba(37, 99, 235, 0.06);
     }
 
     /* Diff View */
@@ -870,7 +870,7 @@ st.markdown("""
         font-family: monospace;
         font-size: 14.5px;
         line-height: 1.5;
-        border: 1.5px solid #4f46e5;
+        border: 1.5px solid #2563eb;
         border-radius: 5px;
         padding: 10px;
         background: #ffffff;
@@ -886,38 +886,38 @@ st.markdown("""
         align-items: center;
         gap: 10px;
         padding: 14px;
-        background-color: #f5f3ff;
-        border: 1.5px solid #4f46e5;
+        background-color: #f0f7ff;
+        border: 1.5px solid #2563eb;
         border-radius: 6px;
         margin-top: 6px;
         margin-bottom: 14px;
     }
     .ll-node-card {
         background-color: #ffffff;
-        border: 1.5px solid #4f46e5;
+        border: 1.5px solid #2563eb;
         border-radius: 6px;
         min-width: 205px;
         max-width: 245px;
-        box-shadow: 0 2px 5px rgba(79, 70, 229, 0.1);
+        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.1);
         overflow: hidden;
     }
     .ll-node-card.is-head {
-        border: 2.5px solid #4338ca;
-        box-shadow: 0 3px 10px rgba(67, 56, 202, 0.2);
+        border: 2.5px solid #1d4ed8;
+        box-shadow: 0 3px 10px rgba(29, 78, 216, 0.2);
     }
     .ll-node-top {
-        background-color: #ede9fe;
-        border-bottom: 1.5px solid #4f46e5;
+        background-color: #dbeafe;
+        border-bottom: 1.5px solid #2563eb;
         padding: 6px 10px;
         display: flex;
         justify-content: space-between;
         align-items: center;
         font-size: 13.5px;
         font-weight: 700;
-        color: #312e81;
+        color: #1e3a8a;
     }
     .ll-node-card.is-head .ll-node-top {
-        background-color: #4338ca;
+        background-color: #1d4ed8;
         color: #ffffff !important;
     }
     .ll-node-card.is-head .ll-node-top span {
@@ -930,7 +930,7 @@ st.markdown("""
     }
     .ll-node-msg {
         font-weight: 700;
-        color: #312e81;
+        color: #1e3a8a;
         margin-bottom: 4px;
         white-space: nowrap;
         overflow: hidden;
@@ -942,32 +942,32 @@ st.markdown("""
     }
     .ll-node-ptr {
         background-color: #f8fafc;
-        border-top: 1px dashed #818cf8;
+        border-top: 1px dashed #60a5fa;
         padding: 5px 10px;
         font-family: monospace;
         font-size: 12.5px;
-        color: #3730a3;
+        color: #1e40af;
     }
     .ll-arrow {
         font-size: 22px;
         font-weight: 800;
-        color: #4338ca;
+        color: #1d4ed8;
         padding: 0 2px;
     }
     .ll-null-box {
         background-color: #ffffff;
-        border: 1.5px dashed #4f46e5;
+        border: 1.5px dashed #2563eb;
         border-radius: 5px;
         padding: 8px 12px;
         font-family: monospace;
         font-size: 13.5px;
         font-weight: 700;
-        color: #3730a3;
+        color: #1e40af;
     }
 
     /* Inputs */
     textarea, input {
-        border: 1.5px solid #4f46e5 !important;
+        border: 1.5px solid #2563eb !important;
         border-radius: 5px !important;
         background-color: #ffffff !important;
         color: #0f172a !important;
@@ -1142,7 +1142,7 @@ if main_view == "Workspace (5 Data Structures)":
             '  rankdir="TB";',
             '  bgcolor="transparent";',
             '  node [shape="circle", fixedsize=true, width=0.22, height=0.22, penwidth=2.0];',
-            '  edge [style="dotted", color="#3730a3", penwidth=1.8, arrowhead="vee", arrowsize=0.6];'
+            '  edge [style="dotted", color="#1e40af", penwidth=1.8, arrowhead="vee", arrowsize=0.6];'
         ]
 
         total_nodes = len(engine.commit_history_list)
@@ -1152,8 +1152,8 @@ if main_view == "Workspace (5 Data Structures)":
             c_msg_str = getattr(c, "message", "")[:18]
             is_head = cid == engine.refs.head_commit_id
 
-            fill_col = "#4338ca" if is_head else "#ffffff"
-            border_col = "#4338ca"
+            fill_col = "#1d4ed8" if is_head else "#ffffff"
+            border_col = "#1d4ed8"
             node_style = "filled" if is_head else "filled,dotted"
             head_str = " (HEAD)" if is_head else ""
             xlabel_text = f"Commit #{c_num}: {c_msg_str}{head_str}"
@@ -1212,7 +1212,7 @@ if main_view == "Workspace (5 Data Structures)":
             st_val = r.get("status", "Pending")
             st_pill = "<span class='status-pill-active'>● Paid</span>" if st_val == "Paid" else "<span class='status-pill-inactive'>Pending</span>"
             ws_pay_rows.append([
-                f"<code style='background:#f5f3ff; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(r.get('emp_id', ''))}</code>",
+                f"<code style='background:#f0f7ff; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(r.get('emp_id', ''))}</code>",
                 f"<strong>{html.escape(r.get('name', ''))}</strong>",
                 html.escape(r.get("role", "")),
                 f"Rs. {r.get('base_salary', 0.0):,.0f}",
@@ -1584,7 +1584,7 @@ elif main_view == "Payroll Management":
         <div class="clean-metric">
             <div class="metric-label">Total Staff</div>
             <div class="metric-number">{total_staff}</div>
-            <div style="font-size:12px; color:#3730a3; margin-top:4px;">Hash Map Keys</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Hash Map Keys</div>
         </div>
         """, unsafe_allow_html=True)
     with p2:
@@ -1592,7 +1592,7 @@ elif main_view == "Payroll Management":
         <div class="clean-metric">
             <div class="metric-label">Total Net Payroll</div>
             <div class="metric-number">Rs. {total_net_payout:,.0f}</div>
-            <div style="font-size:12px; color:#3730a3; margin-top:4px;">Monthly Net Payout</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Monthly Net Payout</div>
         </div>
         """, unsafe_allow_html=True)
     with p3:
@@ -1600,7 +1600,7 @@ elif main_view == "Payroll Management":
         <div class="clean-metric">
             <div class="metric-label">Paid Salaries</div>
             <div class="metric-number">{paid_count}</div>
-            <div style="font-size:12px; color:#3730a3; margin-top:4px;">Completed Payouts</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Completed Payouts</div>
         </div>
         """, unsafe_allow_html=True)
     with p4:
@@ -1608,7 +1608,7 @@ elif main_view == "Payroll Management":
         <div class="clean-metric">
             <div class="metric-label">Pending Payouts</div>
             <div class="metric-number">{pending_count}</div>
-            <div style="font-size:12px; color:#3730a3; margin-top:4px;">Awaiting Processing</div>
+            <div style="font-size:12px; color:#1e40af; margin-top:4px;">Awaiting Processing</div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1673,7 +1673,7 @@ elif main_view == "Payroll Management":
         st_val = r.get("status", "Pending")
         st_pill = "<span class='status-pill-active'>● Paid</span>" if st_val == "Paid" else "<span class='status-pill-inactive'>Pending</span>"
         pay_rows.append([
-            f"<code style='background:#f5f3ff; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(r.get('emp_id', ''))}</code>",
+            f"<code style='background:#f0f7ff; padding:2px 6px; border-radius:3px; font-weight:700;'>{html.escape(r.get('emp_id', ''))}</code>",
             f"<strong>{html.escape(r.get('name', ''))}</strong>",
             html.escape(r.get("role", "")),
             f"Rs. {r.get('base_salary', 0.0):,.0f}",
