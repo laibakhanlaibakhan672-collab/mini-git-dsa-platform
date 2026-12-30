@@ -405,6 +405,10 @@ class GitEngine:
         self.push_queue.enqueue(QueueItem(message, commit_id, self.refs.current_branch))
         self._log_dsa("Queue (FIFO)", "enqueue", "O(1)", f"Queued [{commit_id}] for remote push. Queue size: {self.push_queue.size()}.")
 
+        # Push Commit Snapshot onto LIFO Stack (Undo / Backup Checkpoint)
+        self.stash.push(StashItem(f"Commit [{commit_id}]: {message}", self.working_content, self.refs.current_branch))
+        self._log_dsa("Stack (LIFO)", "Commit Checkpoint Push", "O(1)", f"Pushed [{commit_id}] snapshot to LIFO stack. Depth: {self.stash.size()}.")
+
         # Auto-add Commit Payroll Record to the live Payroll List
         pay_id = f"CMT-{commit_id.upper()}"
         gross = float(base_salary) + float(bonus)
@@ -1125,7 +1129,7 @@ if main_view == "Workspace (5 Data Structures)":
                     bonus=c_bonus,
                     tax_pct=c_tax
                 )
-                st.success(f"Committed [{nc.commit_id}] & added to Payroll List successfully.")
+                st.success(f"Committed [{nc.commit_id}]! Linked List, Stack (LIFO), Queue (FIFO), Hash Map, Graph & Payroll updated together.")
                 st.rerun()
 
     with col_graph:
