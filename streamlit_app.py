@@ -965,6 +965,71 @@ st.markdown("""
         color: #1e40af;
     }
 
+    /* Sleek Circular Dot Lineage Graph */
+    .graph-panel {
+        background-color: #ffffff;
+        border: 1.5px solid #2563eb;
+        border-radius: 8px;
+        padding: 16px 18px;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.08);
+    }
+    .graph-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+    }
+    .graph-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 26px;
+        flex-shrink: 0;
+        padding-top: 4px;
+    }
+    .graph-dot-head {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background-color: #1d4ed8;
+        border: 2.5px solid #1e3a8a;
+        box-shadow: 0 0 0 4px #dbeafe;
+        flex-shrink: 0;
+    }
+    .graph-dot-node {
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background-color: #ffffff;
+        border: 2.5px solid #2563eb;
+        flex-shrink: 0;
+    }
+    .graph-dotted-line {
+        width: 0px;
+        height: 28px;
+        border-left: 2.5px dotted #2563eb;
+        margin-top: 3px;
+    }
+    .graph-arrow-tip {
+        color: #1d4ed8;
+        font-size: 12px;
+        line-height: 10px;
+        margin-bottom: 2px;
+    }
+    .graph-info {
+        padding-bottom: 12px;
+        flex-grow: 1;
+    }
+    .graph-title-line {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: #1e3a8a;
+    }
+    .graph-sub-line {
+        font-size: 13px;
+        color: #475569;
+        margin-top: 2px;
+    }
+
     /* Inputs */
     textarea, input {
         border: 1.5px solid #2563eb !important;
@@ -1136,36 +1201,35 @@ if main_view == "Workspace (5 Data Structures)":
         st.markdown("### Lineage Graph (Circular Dot Nodes)")
         st.caption("Commits rendered as small circular dot nodes with dotted ancestry connectors.")
 
-        # Graphviz DOT: Light Blue Executive Theme (Solid Blue HEAD dot, White Dotted Ancestors)
-        dot_lines = [
-            "digraph G {",
-            '  rankdir="TB";',
-            '  bgcolor="transparent";',
-            '  node [shape="circle", fixedsize=true, width=0.22, height=0.22, penwidth=2.0];',
-            '  edge [style="dotted", color="#1e40af", penwidth=1.8, arrowhead="vee", arrowsize=0.6];'
-        ]
-
         total_nodes = len(engine.commit_history_list)
+        graph_rows_html = []
         for idx, c in enumerate(engine.commit_history_list):
             c_num = total_nodes - idx
-            cid = getattr(c, "commit_id", "")
-            c_msg_str = getattr(c, "message", "")[:18]
-            is_head = cid == engine.refs.head_commit_id
+            cid = html.escape(getattr(c, "commit_id", ""))
+            c_msg_str = html.escape(getattr(c, "message", ""))
+            c_branch = html.escape(getattr(c, "branch", "main"))
+            c_author = html.escape(getattr(c, "author", "Developer"))
+            is_head = getattr(c, "commit_id", "") == engine.refs.head_commit_id
+            has_parent = getattr(c, "parent", None) is not None and idx < total_nodes - 1
 
-            fill_col = "#1d4ed8" if is_head else "#ffffff"
-            border_col = "#1d4ed8"
-            node_style = "filled" if is_head else "filled,dotted"
-            head_str = " (HEAD)" if is_head else ""
-            xlabel_text = f"Commit #{c_num}: {c_msg_str}{head_str}"
-
-            dot_lines.append(
-                f'  "{cid}" [label="", style="{node_style}", fillcolor="{fill_col}", color="{border_col}", xlabel="{xlabel_text}"];'
+            dot_cls = "graph-dot-head" if is_head else "graph-dot-node"
+            head_badge = " <span class='status-pill-active'>HEAD</span>" if is_head else ""
+            connector_html = (
+                "<div class='graph-dotted-line'></div><div class='graph-arrow-tip'>▼</div>"
+                if has_parent else ""
             )
-            if getattr(c, "parent", None):
-                dot_lines.append(f'  "{cid}" -> "{c.parent.commit_id}";')
 
-        dot_lines.append("}")
-        st.graphviz_chart("\n".join(dot_lines), use_container_width=True)
+            graph_rows_html.append(
+                f"<div class='graph-row'>"
+                f"  <div class='graph-rail'><div class='{dot_cls}'></div>{connector_html}</div>"
+                f"  <div class='graph-info'>"
+                f"    <div class='graph-title-line'>Commit #{c_num}: {c_msg_str} <code style='background:#f0f7ff; padding:1px 6px; border-radius:3px;'>[{cid}]</code>{head_badge}</div>"
+                f"    <div class='graph-sub-line'>Branch: <strong>{c_branch}</strong> • Author: {c_author}</div>"
+                f"  </div>"
+                f"</div>"
+            )
+
+        st.markdown(f"<div class='graph-panel'>{''.join(graph_rows_html)}</div>", unsafe_allow_html=True)
 
     # --- PROFESSIONAL FEATURE: CODE DIFF VIEWER ---
     with st.expander("Professional Code Diff Viewer (git diff)", expanded=False):
